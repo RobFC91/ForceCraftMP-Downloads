@@ -1,0 +1,42 @@
+name: Publish tested Alpha 7 DH Hotfix 2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-alpha7-dh-hotfix2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-alpha7-dh-hotfix2
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: alpha7-dh-hotfix2
+      EXPECTED_SHA: daa4130064fd88b57edc59dc68a54240cc2c71aa6c87d6c24e30d24350be04d3
+    steps:
+      - name: Fetch and verify the exact Windows-tested installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 480 'https://drive.usercontent.google.com/download?id=1IxHrR4v8DyE4rAzv-HvEnlKxk8tFddT_&export=download&confirm=t' -o ForceCraftMP-Setup.exe
+          test "$(stat -c %s ForceCraftMP-Setup.exe)" = 102948352
+          printf '%s  %s\n' "$EXPECTED_SHA" ForceCraftMP-Setup.exe | sha256sum --check
+      - name: Create and verify release without replacing earlier releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create "$TAG" ForceCraftMP-Setup.exe --target "$GITHUB_SHA" --draft --title "ForceCraftMP Setup Alpha 7 DH Hotfix 2" --notes "Windows-tested installer for ForceCraftMP 1.7.7R. Includes Cinematic Loading Alpha 7, nine randomized startup tracks, Full HD startup, and optional pre-generated Distant Horizons terrain. SHA-256: $EXPECTED_SHA"
+          mkdir verified
+          gh release download "$TAG" --pattern ForceCraftMP-Setup.exe --dir verified
+          printf '%s  %s\n' "$EXPECTED_SHA" verified/ForceCraftMP-Setup.exe | sha256sum --check
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,tagName,isDraft,assets
